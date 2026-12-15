@@ -52,8 +52,8 @@ class ClassFreeCache
         }
 
         if (is_object($value)) {
-            $allowedClasses = config('cache.serializable_classes', []);
-            if ($allowedClasses === true || in_array(get_class($value), (array) $allowedClasses, true)) {
+            $allowedClasses = config('cache.serializable_classes');
+            if ($allowedClasses === null || $allowedClasses === true || in_array(get_class($value), (array) $allowedClasses, true)) {
                 return $value;
             }
 
