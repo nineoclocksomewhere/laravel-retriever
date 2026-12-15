@@ -6,6 +6,7 @@ use Closure;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache as CacheFacade;
+use UnexpectedValueException;
 
 /**
  * Cache retriever data without storing common data classes in the cache backend.
@@ -48,6 +49,18 @@ class ClassFreeCache
 
         if (is_array($value)) {
             return self::node('array', self::encodeItems($value));
+        }
+
+        if (is_object($value)) {
+            $allowedClasses = config('cache.serializable_classes', []);
+            if ($allowedClasses === true || in_array(get_class($value), (array) $allowedClasses, true)) {
+                return $value;
+            }
+
+            throw new UnexpectedValueException(sprintf(
+                'Retriever cannot safely cache %s. Convert it to arrays or explicitly allowlist the class.',
+                get_class($value)
+            ));
         }
 
         return $value;

@@ -114,7 +114,7 @@ A second argument to the _get_ call can be provided as an array of arguments tha
 
 ### Cache values on Laravel 13
 
-Retriever stores the return value from each retriever method in Laravel's cache. It encodes arrays, `stdClass`, and Laravel Collections as class-free cache data and restores those shapes when read. Laravel 13 disables restoring other PHP classes from cache by default, so avoid returning Eloquent models or custom objects from retriever methods.
+Retriever stores the return value from each retriever method in Laravel's cache. It encodes arrays, `stdClass`, and Laravel Collections as class-free cache data and restores those shapes when read. Laravel 13 disables restoring other PHP classes from cache by default. Retriever throws `UnexpectedValueException` for an object class it cannot encode unless that class is explicitly included in `cache.serializable_classes`, so avoid returning Eloquent models or custom objects from retriever methods.
 
 Keep the cache payload class-free and rebuild objects where they are consumed:
 ```php
