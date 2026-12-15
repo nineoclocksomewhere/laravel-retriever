@@ -35,11 +35,11 @@ class ClassFreeCache
 
     private static function encode($value)
     {
-        if ($value instanceof EloquentCollection) {
+        if (is_object($value) && get_class($value) === EloquentCollection::class) {
             return self::node('eloquent_collection', self::encodeItems($value->all()));
         }
 
-        if ($value instanceof Collection) {
+        if (is_object($value) && get_class($value) === Collection::class) {
             return self::node('collection', self::encodeItems($value->all()));
         }
 
