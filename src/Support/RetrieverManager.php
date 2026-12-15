@@ -2,7 +2,6 @@
 
 namespace Nocs\Retriever\Support;
 
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\Support\Traits\ForwardsCalls;
@@ -98,7 +97,7 @@ class RetrieverManager
 
         $cacheKey = $this->cacheKey($key, $parameters);
 
-        return Cache::remember($cacheKey, $ttl, function () use ($callable, $parameters) {
+        return ClassFreeCache::remember($cacheKey, $ttl, function () use ($callable, $parameters) {
             return call_user_func_array([$callable->caller, $callable->method], $parameters);
         });
     }
@@ -125,7 +124,7 @@ class RetrieverManager
             $keys .= '.' . md5(serialize($parameter));
         }
         
-        return 'retriever.' . $key . $keys . (isset($appendWildcard) &&  $appendWildcard ? '.*' : '');
+        return 'retriever.class_free.v1.' . $key . $keys . (isset($appendWildcard) &&  $appendWildcard ? '.*' : '');
     }
 
     public function forget($key, $parameters = []): void
@@ -133,11 +132,7 @@ class RetrieverManager
         
         $cacheKey = $this->cacheKey($key, $parameters);
         
-        if (substr($cacheKey, -1) == '*') {
-            Cache::forgetByWildcard($cacheKey);
-        } else {
-            Cache::forget($cacheKey);
-        }
+        ClassFreeCache::forget($cacheKey);
         
     }
 
