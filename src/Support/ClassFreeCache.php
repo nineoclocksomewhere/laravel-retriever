@@ -14,6 +14,7 @@ use UnexpectedValueException;
 class ClassFreeCache
 {
     private const MARKER = '__nocs_retriever_cache_value_v1__';
+    private const MAX_DEPTH = 128;
 
     public static function remember(string $key, $ttl, Closure $callback)
     {
@@ -33,27 +34,35 @@ class ClassFreeCache
         }
     }
 
-    private static function encode($value)
+    private static function encode($value, int $depth = 0, ?\SplObjectStorage $seen = null)
     {
+        $seen = $seen ?? new \SplObjectStorage();
+        self::assertDepth($depth);
+
         if (is_object($value) && get_class($value) === EloquentCollection::class) {
-            return self::node('eloquent_collection', self::encodeItems($value->all()));
+            return self::encodeObject($value, 'eloquent_collection', $value->all(), $depth, $seen);
         }
 
         if (is_object($value) && get_class($value) === Collection::class) {
-            return self::node('collection', self::encodeItems($value->all()));
+            return self::encodeObject($value, 'collection', $value->all(), $depth, $seen);
         }
 
-        if ($value instanceof \stdClass) {
-            return self::node('object', self::encodeItems(get_object_vars($value)));
+        if (is_object($value) && get_class($value) === \stdClass::class) {
+            return self::encodeObject($value, 'object', get_object_vars($value), $depth, $seen);
         }
 
         if (is_array($value)) {
-            return self::node('array', self::encodeItems($value));
+            return self::node('array', self::encodeItems($value, $depth, $seen));
         }
 
         if (is_object($value)) {
             $allowedClasses = config('cache.serializable_classes');
-            if ($allowedClasses === null || $allowedClasses === true || in_array(get_class($value), (array) $allowedClasses, true)) {
+            if ($allowedClasses === null || $allowedClasses === true) {
+                return $value;
+            }
+
+            if (in_array(get_class($value), (array) $allowedClasses, true)) {
+                self::assertAllowedObjectGraph($value, (array) $allowedClasses, $depth, $seen);
                 return $value;
             }
 
@@ -66,8 +75,10 @@ class ClassFreeCache
         return $value;
     }
 
-    private static function decode($value)
+    private static function decode($value, int $depth = 0)
     {
+        self::assertDepth($depth);
+
         if (! is_array($value) || ! isset($value[self::MARKER])) {
             return $value;
         }
@@ -79,13 +90,13 @@ class ClassFreeCache
 
         switch ($value[self::MARKER]) {
             case 'array':
-                return self::decodeItems($data);
+                return self::decodeItems($data, $depth);
             case 'object':
-                return (object) self::decodeItems($data);
+                return (object) self::decodeItems($data, $depth);
             case 'collection':
-                return new Collection(self::decodeItems($data));
+                return new Collection(self::decodeItems($data, $depth));
             case 'eloquent_collection':
-                return new EloquentCollection(self::decodeItems($data));
+                return new EloquentCollection(self::decodeItems($data, $depth));
             default:
                 return $value;
         }
@@ -99,21 +110,100 @@ class ClassFreeCache
         ];
     }
 
-    private static function decodeItems(array $items): array
+    private static function decodeItems(array $items, int $depth): array
     {
         foreach ($items as $key => $item) {
-            $items[$key] = self::decode($item);
+            $items[$key] = self::decode($item, $depth + 1);
         }
 
         return $items;
     }
 
-    private static function encodeItems(array $items): array
+    private static function encodeItems(array $items, int $depth, \SplObjectStorage $seen): array
     {
         foreach ($items as $key => $item) {
-            $items[$key] = self::encode($item);
+            $items[$key] = self::encode($item, $depth + 1, $seen);
         }
 
         return $items;
+    }
+
+    private static function encodeObject($object, string $type, array $items, int $depth, \SplObjectStorage $seen): array
+    {
+        if ($seen->contains($object)) {
+            throw new UnexpectedValueException('Retriever cannot safely cache cyclic data objects.');
+        }
+
+        $seen->attach($object);
+        try {
+            return self::node($type, self::encodeItems($items, $depth, $seen));
+        } finally {
+            $seen->detach($object);
+        }
+    }
+
+    private static function assertAllowedObjectGraph($value, array $allowedClasses, int $depth, \SplObjectStorage $seen): void
+    {
+        self::assertDepth($depth);
+
+        if (is_array($value)) {
+            foreach ($value as $item) {
+                self::assertAllowedObjectGraph($item, $allowedClasses, $depth + 1, $seen);
+            }
+
+            return;
+        }
+
+        if (! is_object($value)) {
+            return;
+        }
+
+        if ($seen->contains($value)) {
+            return;
+        }
+
+        if (! in_array(get_class($value), $allowedClasses, true)) {
+            throw new UnexpectedValueException(sprintf(
+                'Retriever cannot safely cache nested %s. Convert the value to arrays or allowlist the class.',
+                get_class($value)
+            ));
+        }
+
+        $seen->attach($value);
+        try {
+            foreach (self::objectPropertyValues($value) as $item) {
+                self::assertAllowedObjectGraph($item, $allowedClasses, $depth + 1, $seen);
+            }
+        } finally {
+            $seen->detach($value);
+        }
+    }
+
+    private static function objectPropertyValues($object): array
+    {
+        $values = array_values(get_object_vars($object));
+        $reflection = new \ReflectionObject($object);
+
+        foreach ($reflection->getProperties() as $property) {
+            if ($property->isStatic()) {
+                continue;
+            }
+
+            if (method_exists($property, 'isInitialized') && ! $property->isInitialized($object)) {
+                continue;
+            }
+
+            $property->setAccessible(true);
+            $values[] = $property->getValue($object);
+        }
+
+        return $values;
+    }
+
+    private static function assertDepth(int $depth): void
+    {
+        if ($depth > self::MAX_DEPTH) {
+            throw new UnexpectedValueException('Retriever cache data is cyclic or exceeds the maximum nesting depth.');
+        }
     }
 }
