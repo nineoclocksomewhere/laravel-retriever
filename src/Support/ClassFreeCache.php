@@ -170,34 +170,16 @@ class ClassFreeCache
         }
 
         $seen->attach($value);
-        try {
-            foreach (self::objectPropertyValues($value) as $item) {
-                self::assertAllowedObjectGraph($item, $allowedClasses, $depth + 1, $seen);
-            }
-        } finally {
-            $seen->detach($value);
+        foreach (self::objectPropertyValues($value) as $item) {
+            self::assertAllowedObjectGraph($item, $allowedClasses, $depth + 1, $seen);
         }
     }
 
     private static function objectPropertyValues($object): array
     {
-        $values = array_values(get_object_vars($object));
-        $reflection = new \ReflectionObject($object);
-
-        foreach ($reflection->getProperties() as $property) {
-            if ($property->isStatic()) {
-                continue;
-            }
-
-            if (method_exists($property, 'isInitialized') && ! $property->isInitialized($object)) {
-                continue;
-            }
-
-            $property->setAccessible(true);
-            $values[] = $property->getValue($object);
-        }
-
-        return $values;
+        // Includes inherited private/protected properties without visiting public
+        // properties twice, and also includes dynamic public properties.
+        return array_values(get_mangled_object_vars($object));
     }
 
     private static function assertDepth(int $depth): void
