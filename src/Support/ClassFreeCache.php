@@ -13,7 +13,7 @@ use UnexpectedValueException;
  */
 class ClassFreeCache
 {
-    private const MARKER = '__nocs_retriever_cache_value_v1__';
+    private const MARKER = '__nocs_retriever_cache_value_v2__';
     private const MAX_DEPTH = 128;
 
     public static function remember(string $key, $ttl, Closure $callback)
@@ -62,8 +62,11 @@ class ClassFreeCache
             }
 
             if (in_array(get_class($value), (array) $allowedClasses, true)) {
-                self::assertAllowedObjectGraph($value, (array) $allowedClasses, $depth, $seen);
-                return $value;
+                $serialized = serialize($value);
+                $serializedObject = unserialize($serialized, ['allowed_classes' => false]);
+                self::assertAllowedObjectGraph($serializedObject, (array) $allowedClasses, $depth, new \SplObjectStorage());
+
+                return self::node('serialized_object', ['serialized' => $serialized]);
             }
 
             throw new UnexpectedValueException(sprintf(
@@ -97,6 +100,22 @@ class ClassFreeCache
                 return new Collection(self::decodeItems($data, $depth));
             case 'eloquent_collection':
                 return new EloquentCollection(self::decodeItems($data, $depth));
+            case 'serialized_object':
+                if (! isset($data['serialized']) || ! is_string($data['serialized'])) {
+                    return $value;
+                }
+
+                $allowedClasses = config('cache.serializable_classes');
+                $allowedClasses = ($allowedClasses === null || $allowedClasses === true)
+                    ? true
+                    : (array) $allowedClasses;
+                $object = unserialize($data['serialized'], ['allowed_classes' => $allowedClasses]);
+
+                if (self::containsIncompleteClass($object)) {
+                    throw new UnexpectedValueException('Retriever cannot restore a cached object because its class graph is not fully allowlisted.');
+                }
+
+                return $object;
             default:
                 return $value;
         }
@@ -162,10 +181,16 @@ class ClassFreeCache
             return;
         }
 
-        if (! in_array(get_class($value), $allowedClasses, true)) {
+        $className = get_class($value);
+        if ($value instanceof \__PHP_Incomplete_Class) {
+            $properties = get_object_vars($value);
+            $className = $properties['__PHP_Incomplete_Class_Name'] ?? null;
+        }
+
+        if (! is_string($className) || ! in_array($className, $allowedClasses, true)) {
             throw new UnexpectedValueException(sprintf(
                 'Retriever cannot safely cache nested %s. Convert the value to arrays or allowlist the class.',
-                get_class($value)
+                is_string($className) ? $className : get_class($value)
             ));
         }
 
@@ -212,5 +237,39 @@ class ClassFreeCache
         if ($depth > self::MAX_DEPTH) {
             throw new UnexpectedValueException('Retriever cache data is cyclic or exceeds the maximum nesting depth.');
         }
+    }
+
+    private static function containsIncompleteClass($value, int $depth = 0, ?\SplObjectStorage $seen = null): bool
+    {
+        $seen = $seen ?? new \SplObjectStorage();
+
+        if ($value instanceof \__PHP_Incomplete_Class || $depth > self::MAX_DEPTH) {
+            return true;
+        }
+
+        if (is_array($value)) {
+            foreach ($value as $item) {
+                if (self::containsIncompleteClass($item, $depth + 1, $seen)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        if (is_object($value)) {
+            if ($seen->contains($value)) {
+                return false;
+            }
+
+            $seen->attach($value);
+            foreach (self::objectPropertyValues($value) as $item) {
+                if (self::containsIncompleteClass($item, $depth + 1, $seen)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

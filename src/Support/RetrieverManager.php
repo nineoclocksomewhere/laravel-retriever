@@ -124,7 +124,7 @@ class RetrieverManager
             $keys .= '.' . md5(serialize($parameter));
         }
         
-        return 'retriever.class_free.v1.' . $key . $keys . (isset($appendWildcard) &&  $appendWildcard ? '.*' : '');
+        return 'retriever.class_free.v2.' . $key . $keys . (isset($appendWildcard) &&  $appendWildcard ? '.*' : '');
     }
 
     public function forget($key, $parameters = []): void
