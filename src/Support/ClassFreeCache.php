@@ -177,9 +177,34 @@ class ClassFreeCache
 
     private static function objectPropertyValues($object): array
     {
-        // Includes inherited private/protected properties without visiting public
-        // properties twice, and also includes dynamic public properties.
-        return array_values(get_mangled_object_vars($object));
+        // PHP 7.4+ exposes all properties directly; retain the package's PHP 7.3
+        // support with a reflection fallback for inherited private properties.
+        if (function_exists('get_mangled_object_vars')) {
+            return array_values(get_mangled_object_vars($object));
+        }
+
+        $values = get_object_vars($object);
+        $reflection = new \ReflectionObject($object);
+
+        do {
+            foreach ($reflection->getProperties() as $property) {
+                if ($property->isStatic() || $property->isPublic()
+                    || $property->getDeclaringClass()->getName() !== $reflection->getName()) {
+                    continue;
+                }
+
+                if (method_exists($property, 'isInitialized') && ! $property->isInitialized($object)) {
+                    continue;
+                }
+
+                $property->setAccessible(true);
+                $values[] = $property->getValue($object);
+            }
+
+            $reflection = $reflection->getParentClass();
+        } while ($reflection !== false);
+
+        return array_values($values);
     }
 
     private static function assertDepth(int $depth): void
