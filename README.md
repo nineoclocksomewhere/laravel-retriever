@@ -112,6 +112,26 @@ $value = retriever()->get('my_vendor::colors');
 
 A second argument to the _get_ call can be provided as an array of arguments that will be passed to the cache closure.
 
+### Cache values on Laravel 13
+
+Retriever stores the return value from each retriever method in Laravel's cache. Prefer returning scalars or arrays: Laravel 13 disables restoring PHP classes from cache by default, so cached objects such as `stdClass`, Eloquent models, and Collections may not come back as their original classes.
+
+Keep the cache payload class-free and rebuild objects where they are consumed:
+```php
+public function get(): array
+{
+    return Model::query()->get()->map(fn ($model) => [
+        'id' => $model->id,
+        'name' => $model->name,
+    ])->all();
+}
+
+$items = retriever('catalog.items');
+$items = array_map(static fn ($item) => (object) $item, $items);
+```
+
+Avoid setting `cache.serializable_classes` to `true` just to support a retriever result. If an object class is deliberately cached, allow only the specific classes required by the application and review their deserialization behavior.
+
 ### Short
 
 Instead of using
