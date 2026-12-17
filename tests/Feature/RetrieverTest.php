@@ -4,11 +4,20 @@ namespace Nocs\Retriever\Tests\Feature;
 
 use BadMethodCallException;
 use Nocs\Retriever\Support\ClassFreeCache;
+use Nocs\Retriever\Support\RetrieverManager;
 use Nocs\Retriever\Tests\TestCase;
 use UnexpectedValueException;
 
 class RetrieverTest extends TestCase
 {
+
+    public function testDefaultRetrieverNamespace()
+    {
+        $manager = new RetrieverManager();
+        $manager->loadRetrieversFrom(__DIR__.'/../Cache');
+
+        $this->assertSame('red', $manager->get('app.cache::colors'));
+    }
 
     /**
      * @todo: Test get
