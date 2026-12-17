@@ -32,7 +32,7 @@ jobs:
             testbench: '^11.0'
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup PHP
         if: ${{ env.ACT_PREINSTALLED_PHP != 'true' }}
