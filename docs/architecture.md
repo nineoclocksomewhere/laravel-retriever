@@ -12,7 +12,7 @@ Laravel Retriever is a small convention-based adapter between application classe
 4. A key is parsed by `splitName()` into namespace, class, and method.
 5. `caller()` scans the paths for PHP files, extracts simple namespace/class declarations, instantiates autoloadable classes, and caches instances in `$callers`.
 6. `callable()` confirms the normalized method exists.
-7. `get()` builds a deterministic cache key and uses Laravel `Cache::remember()` to invoke the method only when the cache misses.
+7. `get()` builds a versioned cache key and uses the class-free cache adapter over Laravel's cache repository to invoke the method only when the cache misses.
 
 The manager keeps registered paths in `$paths` and resolved class instances (including misses) in `$callers` for the lifetime of the manager singleton.
 
@@ -22,6 +22,8 @@ The manager keeps registered paths in `$paths` and resolved class instances (inc
 - Discovery is file-based and only recognizes the simple namespace/class declaration pattern implemented by `getClassFromFile()`.
 - Classes must be autoloadable when discovered. The package does not dynamically include arbitrary files.
 - The cache key includes the caller key and serialized parameters. It does not include the TTL.
+- The cache adapter converts arrays, `stdClass`, and Laravel Collections to class-free payloads. Other object classes must be explicitly allowlisted, including every class in their serialized object graph.
+- Adapter cache keys use the `retriever.class_free.v2.` prefix so values stored before the allowlisted-object payload format was introduced are not reused.
 - A failed resolution is cached as a null caller for the manager lifetime, so register paths before the first lookup for a key.
 - Application paths are registered under the same `app` namespace by the service provider. If an application uses both directories, class-name collisions should be avoided.
 - The wildcard invalidation method is an integration dependency: the source calls `Cache::forgetByWildcard()` when a wildcard key is requested.

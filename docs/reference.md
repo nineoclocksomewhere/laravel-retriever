@@ -15,9 +15,9 @@ Namespace: `Nocs\Retriever\Support\RetrieverManager`.
 | --- | --- |
 | `__construct($app = null)` | Stores the application object; the service provider passes the Laravel application. |
 | `loadRetrieversFrom($path, $namespace = null)` | Registers an existing directory under a snake-cased namespace and returns the manager. Duplicate paths are ignored. |
-| `get($key, $parameters = [], $ttl = null)` | Resolves a retriever method, then caches its result with `Cache::remember()`. Returns `null` when no callable is found. |
-| `cacheKey($key, $parameters = [])` | Builds `retriever.<key>` plus one `.md5(serialize(parameter))` segment per parameter. A `*` parameter is converted to a trailing `.*`. |
-| `forget($key, $parameters = [])` | Removes the generated key with `Cache::forget()`, or uses `Cache::forgetByWildcard()` for a wildcard key. |
+| `get($key, $parameters = [], $ttl = null)` | Resolves a retriever method, then caches its result with the class-free cache adapter. Returns `null` when no callable is found. |
+| `cacheKey($key, $parameters = [])` | Builds `retriever.class_free.v2.<key>` plus one `.md5(serialize(parameter))` segment per parameter. A `*` parameter is converted to a trailing `.*`. |
+| `forget($key, $parameters = [])` | Removes the generated key through the cache adapter, or uses `Cache::forgetByWildcard()` for a wildcard key. |
 | `times()` | Returns configured `short`, `medium`, and `long` durations, with built-in defaults. |
 | `splitName($name)` | Parses namespace, class, and method; the default method is `get`. |
 | `caller($name)` | Scans registered directories, caches discovered class instances, and returns the matching instance or `null`. |
@@ -28,8 +28,8 @@ Namespace: `Nocs\Retriever\Support\RetrieverManager`.
 ### Cache-key example
 
 ```php
-$manager->cacheKey('colors.red', ['large']);// retriever.colors.red.<md5-of-serialized-large>
-$manager->cacheKey('colors.red', ['*']);     // retriever.colors.red.*
+$manager->cacheKey('colors.red', ['large']);// retriever.class_free.v2.colors.red.<md5-of-serialized-large>
+$manager->cacheKey('colors.red', ['*']);     // retriever.class_free.v2.colors.red.*
 ```
 
 The exact MD5 value is intentionally derived at runtime from PHP's `serialize()` output.
